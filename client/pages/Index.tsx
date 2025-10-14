@@ -526,22 +526,45 @@ export default function Index() {
       return '';
     };
 
-    const nome = pick('Nome do Carro','nome','Nome','titulo','título','title','vehicle','vehicleName','carro');
-    const valor = pick('Valor','valor','Preço','preco','price','priceText');
-    const km = pick('KM','km','quilometragem','odometer','odometro','odometerText');
-    const localizacao = pick('Localização','localizacao','Local','Cidade','location','local');
+    const humanize = (s: string) => s.replace(/[\-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+    let nome = pick('Nome do Carro','nome','Nome','titulo','título','title','vehicle','vehicleName','carro');
+    const valor = pick('Valor','valor','Preço','preco','price','priceText') || 'N/A';
+    const km = pick('KM','km','quilometragem','odometer','odometro','odometerText') || 'N/A';
+    let localizacao = pick('Localização','localizacao','Local','Cidade','location','local','Localiza��o');
     let imagem = pick('Imagem','imagem','image','foto','thumbnail','img','foto_url','imageUrl','image_url');
     const link = pick('Link','link','URL','url','permalink','href');
     const portal = pick('Portal','portal','fonte','source','site') || 'Scraped';
-    const ano = pick('Ano','ano','year','anoFabricacao','anoModelo') || undefined;
+    let ano: string | undefined = pick('Ano','ano','year','anoFabricacao','anoModelo') || undefined;
     const info = pick('Info','info','Descrição','descricao','details','detalhes') || undefined;
 
-    if (!imagem) {
+    // Derive missing name/ano from Webmotors link structure
+    if ((!nome || nome === 'Carro') && link && /webmotors\.com\.br/.test(link)) {
+      try {
+        const u = new URL(link);
+        const segs = u.pathname.split('/').filter(Boolean);
+        // format like /comprar/{marca}/{modelo}/{versao}/.../{ano}/id
+        const iComprar = segs.indexOf('comprar');
+        const parts = segs.slice(iComprar + 1);
+        const brand = parts[0] ? humanize(decodeURIComponent(parts[0])) : '';
+        const model = parts[1] ? humanize(decodeURIComponent(parts[1])) : '';
+        const version = parts[2] && !/^\d{4}(-\d{4})?$/.test(parts[2]) ? humanize(decodeURIComponent(parts[2])) : '';
+        const yearSeg = parts.find((p) => /^\d{4}(-\d{4})?$/.test(p));
+        if (!ano && yearSeg) ano = yearSeg.replace('-', '/');
+        const pieces = [brand, model, version, ano ? ano : ''].filter(Boolean);
+        if (pieces.length) nome = pieces.join(' ').replace(/\s+/g, ' ').trim();
+      } catch {}
+    }
+
+    // Replace Webmotors placeholder image
+    if (!imagem || /no_photo\.webp/i.test(imagem)) {
       imagem = 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=400&h=300&fit=crop';
     }
 
+    if (!localizacao) localizacao = 'N/A';
+
     const id = `scraped-${Date.now()}-${idx}-${Math.random().toString(36).slice(2,8)}`;
-    return { id, nome: nome || `Carro ${idx+1}`, valor: valor || 'N/A', km: km || 'N/A', localizacao: localizacao || 'N/A', portal, link: link || '#', imagem, ano, info, likes: 0, dislikes: 0, tags: [] };
+    return { id, nome: nome || `Carro ${idx+1}`, valor, km, localizacao, portal, link: link || '#', imagem, ano, info, likes: 0, dislikes: 0, tags: [] };
   };
 
   const handleSearch = async () => {
