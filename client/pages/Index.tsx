@@ -515,6 +515,35 @@ export default function Index() {
     });
   };
 
+  const mapAnyToCarData = (raw: any, idx: number = 0): CarData => {
+    const pick = (...keys: string[]) => {
+      for (const k of keys) {
+        if (raw && raw[k] !== undefined && raw[k] !== null) {
+          const val = String(raw[k]).trim();
+          if (val) return val;
+        }
+      }
+      return '';
+    };
+
+    const nome = pick('Nome do Carro','nome','Nome','titulo','título','title','vehicle','vehicleName','carro');
+    const valor = pick('Valor','valor','Preço','preco','price','priceText');
+    const km = pick('KM','km','quilometragem','odometer','odometro','odometerText');
+    const localizacao = pick('Localização','localizacao','Local','Cidade','location','local');
+    let imagem = pick('Imagem','imagem','image','foto','thumbnail','img','foto_url','imageUrl','image_url');
+    const link = pick('Link','link','URL','url','permalink','href');
+    const portal = pick('Portal','portal','fonte','source','site') || 'Scraped';
+    const ano = pick('Ano','ano','year','anoFabricacao','anoModelo') || undefined;
+    const info = pick('Info','info','Descrição','descricao','details','detalhes') || undefined;
+
+    if (!imagem) {
+      imagem = 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=400&h=300&fit=crop';
+    }
+
+    const id = `scraped-${Date.now()}-${idx}-${Math.random().toString(36).slice(2,8)}`;
+    return { id, nome: nome || `Carro ${idx+1}`, valor: valor || 'N/A', km: km || 'N/A', localizacao: localizacao || 'N/A', portal, link: link || '#', imagem, ano, info, likes: 0, dislikes: 0, tags: [] };
+  };
+
   const handleSearch = async () => {
     setIsLoading(true);
     setImportError(null);
