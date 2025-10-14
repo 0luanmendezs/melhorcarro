@@ -648,21 +648,7 @@ export default function Index() {
 
           if (eventName === 'item') {
             const car = eventData as any;
-            const mapped: CarData = {
-              id: `scraped-${Date.now()}-${Math.random().toString(36).slice(2,8)}`,
-              nome: car['Nome do Carro'] || car.nome || car['Nome'] || 'Carro',
-              valor: car['Valor'] || car.valor || car['Preço'] || 'N/A',
-              km: car['KM'] || car.km || 'N/A',
-              localizacao: car['Localização'] || car.localizacao || 'N/A',
-              portal: car['Portal'] || car.portal || 'Scraped',
-              link: car['Link'] || car.link || '#',
-              imagem: car['Imagem'] || car.imagem || 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=400&h=300&fit=crop',
-              ano: car['Ano'] || car.ano || undefined,
-              info: car['Info'] || car.info || undefined,
-              likes: 0,
-              dislikes: 0,
-              tags: [],
-            };
+            const mapped: CarData = mapAnyToCarData(car);
 
             // Apply the same complex filters used for imported data
             const passes = filterImportedData([mapped]);
