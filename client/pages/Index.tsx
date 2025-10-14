@@ -579,21 +579,7 @@ export default function Index() {
         if (!res.ok) throw new Error(await res.text());
         const data = await res.json();
         const items = (data?.data || []) as any[];
-        const mappedArr: CarData[] = items.map((car: any, idx: number) => ({
-          id: `scraped-final-${idx}-${Date.now()}`,
-          nome: car['Nome do Carro'] || car.nome || `Carro ${idx+1}`,
-          valor: car['Valor'] || car.valor || 'N/A',
-          km: car['KM'] || car.km || 'N/A',
-          localizacao: car['Localização'] || car.localizacao || 'N/A',
-          portal: car['Portal'] || car.portal || 'Scraped',
-          link: car['Link'] || car.link || '#',
-          imagem: car['Imagem'] || car.imagem || 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=400&h=300&fit=crop',
-          ano: car['Ano'] || car.ano || undefined,
-          info: car['Info'] || car.info || undefined,
-          likes: 0,
-          dislikes: 0,
-          tags: [],
-        }));
+        const mappedArr: CarData[] = items.map((car: any, idx: number) => mapAnyToCarData(car, idx));
         const filtered = filterImportedData(mappedArr).map(applyMetaToCar);
         setListingsWithMeta(sortCarListings(filtered, sortBy, sortDirection));
       } catch (e) {
@@ -733,21 +719,7 @@ export default function Index() {
         if (!res.ok) throw new Error(await res.text());
         const data = await res.json();
         const items = (data?.data || []) as any[];
-        const mappedArr: CarData[] = items.map((car: any, idx: number) => ({
-          id: `scraped-final-${idx}-${Date.now()}`,
-          nome: car['Nome do Carro'] || car.nome || `Carro ${idx+1}`,
-          valor: car['Valor'] || car.valor || 'N/A',
-          km: car['KM'] || car.km || 'N/A',
-          localizacao: car['Localização'] || car.localizacao || 'N/A',
-          portal: car['Portal'] || car.portal || 'Scraped',
-          link: car['Link'] || car.link || '#',
-          imagem: car['Imagem'] || car.imagem || 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=400&h=300&fit=crop',
-          ano: car['Ano'] || car.ano || undefined,
-          info: car['Info'] || car.info || undefined,
-          likes: 0,
-          dislikes: 0,
-          tags: [],
-        }));
+        const mappedArr: CarData[] = items.map((car: any, idx: number) => mapAnyToCarData(car, idx));
         const filtered = filterImportedData(mappedArr).map(applyMetaToCar);
         setListingsWithMeta(sortCarListings(filtered, sortBy, sortDirection));
       } catch (e) {
