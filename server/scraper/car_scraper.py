@@ -463,8 +463,8 @@ def scraping_webmotors(filtros):
                 '[data-testid^="vehicle_card_"]',
                 '[data-qa="vehicle-card"]',
                 '[class*="VehicleCard"]',
-                'a[href*="/comprar/"]:has(img)',
-                'div:has(a[href*="/comprar/"])'
+                'a[href*="/comprar/"]',
+                'div a[href*="/comprar/"]'
             ]
             carros = []
             for sel in card_selectors:
@@ -512,7 +512,8 @@ def scraping_webmotors(filtros):
                         '[data-testid*="price"]',
                         '.vehicle-card__price',
                         '[class*="Price"]',
-                        'strong:has(span:contains("R$"))'
+                        'strong',
+                        'span'
                     ]:
                         try:
                             el = carro.find_element(By.CSS_SELECTOR, sel)
@@ -645,7 +646,7 @@ def scraping_webmotors(filtros):
                 else:
                     # try anchor fallback
                     try:
-                        a = driver.find_element(By.CSS_SELECTOR, 'a[aria-label*="Prxima"], a[rel="next"], a[aria-label*="Prxima pgina"], a[title*="Prxima"]')
+                        a = driver.find_element(By.CSS_SELECTOR, 'a[rel="next"], a[aria-label*="Prxima"], a[title*="Prxima"], a[aria-label*="prxima"]')
                         href = a.get_attribute('href')
                         if href:
                             driver.get(href)
