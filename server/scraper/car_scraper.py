@@ -646,14 +646,31 @@ def scraping_webmotors(filtros):
                 else:
                     # try anchor fallback
                     try:
-                        a = driver.find_element(By.CSS_SELECTOR, 'a[rel="next"], a[aria-label*="Prxima"], a[title*="Prxima"], a[aria-label*="prxima"]')
+                        a = driver.find_element(By.CSS_SELECTOR, 'a[rel="next"]')
                         href = a.get_attribute('href')
                         if href:
                             driver.get(href)
                             pagina += 1
                             time.sleep(2)
                         else:
-                            break
+                            # fallback: scan anchors by text
+                            anchors = driver.find_elements(By.TAG_NAME, 'a')
+                            moved = False
+                            for an in anchors:
+                                try:
+                                    t = (an.text or '').strip().lower()
+                                    if t in {'próxima', 'proxima', 'avançar', 'avancar', 'next'}:
+                                        href2 = an.get_attribute('href')
+                                        if href2:
+                                            driver.get(href2)
+                                            pagina += 1
+                                            time.sleep(2)
+                                            moved = True
+                                            break
+                                except Exception:
+                                    continue
+                            if not moved:
+                                break
                     except Exception:
                         break
             except Exception:
