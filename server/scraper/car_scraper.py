@@ -389,6 +389,41 @@ def scraping_webmotors(filtros):
         modelo_slug = slugify(filtros.get('modelo') or '')
         carroceria_slug = filtros.get('carroceria') or filtros.get('carroceria')
 
+        def humanize(s: str) -> str:
+            try:
+                return re.sub(r"\s+", " ", re.sub(r"[-_]+", " ", str(s))).strip().title()
+            except Exception:
+                return s
+
+        def derive_from_link(href: str) -> tuple[str, str|None]:
+            if not href:
+                return ("", None)
+            try:
+                from urllib.parse import urlparse
+                u = urlparse(href)
+                segs = [seg for seg in u.path.split('/') if seg]
+                # common pattern: /carros/{cidade}/{marca}/{modelo}/{versao}/.../{ano}/id
+                if 'carros' in segs:
+                    i = segs.index('carros')
+                    parts = segs[i+1:]
+                else:
+                    parts = segs
+                brand = humanize(parts[1]) if len(parts) > 1 else ''
+                model = humanize(parts[2]) if len(parts) > 2 else ''
+                version = ''
+                year = None
+                for p in parts:
+                    if re.match(r"^(19|20)\d{2}(-\d{4})?$", p):
+                        year = p.replace('-', '/')
+                    elif not version and p not in {cidade_uf, brand.lower(), model.lower()} and not re.match(r"^[0-9]+$", p):
+                        # rough version pick
+                        version = humanize(p)
+                pieces = [brand, model, version, year or '']
+                name = " ".join([p for p in pieces if p]).strip()
+                return (name, year)
+            except Exception:
+                return ("", None)
+
         # Build path: include marca/modelo after city if provided
         path_prefix = f"https://www.webmotors.com.br/carros/{cidade_uf}"
         if marca_slug and modelo_slug:
@@ -406,7 +441,6 @@ def scraping_webmotors(filtros):
             f"kmate={km_max}",
             "page=1"
         ]
-        # carroceria param uses 'carroceria' encoded value
         if carroceria_slug:
             params.append(f"carroceria={carroceria_slug}")
         if filtros.get('marca'):
@@ -421,22 +455,166 @@ def scraping_webmotors(filtros):
         time.sleep(3)
 
         pagina = 1
+        total_emitidos = 0
         while not should_stop():
-            carros = driver.find_elements(By.CSS_SELECTOR, '[data-testid="vehicle_card_oem_container"]')
+            # Try multiple card selectors (site changes often)
+            card_selectors = [
+                '[data-testid="vehicle_card_oem_container"]',
+                '[data-testid^="vehicle_card_"]',
+                '[data-qa="vehicle-card"]',
+                '[class*="VehicleCard"]',
+                'a[href*="/comprar/"]:has(img)',
+                'div:has(a[href*="/comprar/"])'
+            ]
+            carros = []
+            for sel in card_selectors:
+                try:
+                    elems = driver.find_elements(By.CSS_SELECTOR, sel)
+                    if elems and len(elems) > len(carros):
+                        carros = elems
+                except Exception:
+                    continue
+
             if not carros and pagina == 1:
-                logar("[WEBMOTORS] Nenhum carro encontrado.")
+                logar("[WEBMOTORS] Nenhum card encontrado com seletores padrao. Salvando snapshot.")
+                try:
+                    with open('webmotors_page_snapshot.html', 'w', encoding='utf-8') as f:
+                        f.write(driver.page_source[:250000])
+                except Exception:
+                    pass
+
             for carro in carros:
                 if should_stop():
                     break
                 try:
-                    nome = carro.find_element(By.CSS_SELECTOR, '[data-testid="vehicle_card_oem_title"]').text
-                    preco = carro.find_element(By.CSS_SELECTOR, '[data-testid="vehicle_card_oem_price"]').text
-                    km = carro.find_element(By.CSS_SELECTOR, '[data-testid="vehicle_card_oem_odometer"]').text
-                    local_elem = carro.find_elements(By.CSS_SELECTOR, '[data-testid="vehicle_card_oem_year"]')
-                    local = local_elem[0].find_element(By.XPATH, "../../..").text.split("\n")[-1] if local_elem else ""
-                    imagem_elem = carro.find_elements(By.TAG_NAME, "img")
-                    imagem = imagem_elem[0].get_attribute("src") if imagem_elem else ""
-                    link = carro.find_element(By.TAG_NAME, "a").get_attribute("href")
+                    # Titulo
+                    nome = ''
+                    for sel in [
+                        '[data-testid="vehicle_card_oem_title"]',
+                        '[data-testid*="title"]',
+                        '.vehicle-card__title',
+                        '[class*="VehicleCard__Title"]',
+                        'h2, h3'
+                    ]:
+                        try:
+                            el = carro.find_element(By.CSS_SELECTOR, sel)
+                            t = el.text.strip()
+                            if t:
+                                nome = t
+                                break
+                        except Exception:
+                            continue
+
+                    # Preco
+                    preco = ''
+                    for sel in [
+                        '[data-testid="vehicle_card_oem_price"]',
+                        '[data-testid*="price"]',
+                        '.vehicle-card__price',
+                        '[class*="Price"]',
+                        'strong:has(span:contains("R$"))'
+                    ]:
+                        try:
+                            el = carro.find_element(By.CSS_SELECTOR, sel)
+                            t = el.text.strip()
+                            if t:
+                                preco = t
+                                break
+                        except Exception:
+                            continue
+                    if not preco:
+                        try:
+                            txt = carro.text
+                            m = re.search(r"R\$\s?[\d\.,]+", txt)
+                            if m:
+                                preco = m.group(0)
+                        except Exception:
+                            pass
+
+                    # KM
+                    km = ''
+                    for sel in [
+                        '[data-testid="vehicle_card_oem_odometer"]',
+                        '[data-testid*="odometer"]',
+                        '[class*="Odometer"]',
+                        'li, span'
+                    ]:
+                        try:
+                            el = carro.find_element(By.CSS_SELECTOR, sel)
+                            t = el.text.strip()
+                            if 'km' in t.lower() or re.search(r"\b\d{1,3}(?:\.\d{3})*\b", t):
+                                km = t
+                                break
+                        except Exception:
+                            continue
+                    if not km:
+                        try:
+                            txt = carro.text
+                            m = re.search(r"\b\d{1,3}(?:\.\d{3})*\b\s?km", txt, re.IGNORECASE)
+                            if m:
+                                km = m.group(0)
+                        except Exception:
+                            pass
+
+                    # Local
+                    local = ''
+                    for sel in [
+                        '[data-testid*="location"]',
+                        '.vehicle-card__location',
+                        '[class*="Location"]'
+                    ]:
+                        try:
+                            el = carro.find_element(By.CSS_SELECTOR, sel)
+                            t = el.text.strip()
+                            if t:
+                                local = t
+                                break
+                        except Exception:
+                            continue
+                    if not local:
+                        try:
+                            lines = [l.strip() for l in carro.text.split('\n') if l.strip()]
+                            if lines:
+                                local = lines[-1]
+                        except Exception:
+                            pass
+
+                    # Imagem
+                    imagem = ''
+                    try:
+                        img = None
+                        for sel in ['picture img', 'img']:
+                            imgs = carro.find_elements(By.CSS_SELECTOR, sel)
+                            if imgs:
+                                img = imgs[0]
+                                break
+                        if img:
+                            imagem = img.get_attribute('src') or img.get_attribute('data-src') or ''
+                    except Exception:
+                        pass
+
+                    # Link
+                    link = ''
+                    try:
+                        a = carro.find_element(By.TAG_NAME, 'a')
+                        link = a.get_attribute('href') or ''
+                    except Exception:
+                        pass
+
+                    if (not nome or nome.lower() in {"", "carro"}) and link:
+                        derived_nome, _year = derive_from_link(link)
+                        if derived_nome:
+                            nome = derived_nome
+
+                    # defaults to avoid empty fields
+                    if not nome and link:
+                        nome = humanize(slugify(link).replace('-', ' '))
+                    if not preco:
+                        preco = 'Preço não informado'
+                    if not km:
+                        km = 'N/A'
+                    if not local:
+                        local = cidade_uf.replace('-', ' ').title()
 
                     add_dado({
                         "Nome do Carro": nome,
@@ -447,20 +625,45 @@ def scraping_webmotors(filtros):
                         "Link": link,
                         "Portal": "Webmotors"
                     })
+                    total_emitidos += 1
                 except Exception:
                     continue
 
+            # Proxima pagina (button or anchor)
             try:
-                next_btn = driver.find_element(By.CSS_SELECTOR, 'button[data-testid="next-page"]')
-                if not next_btn.is_enabled():
-                    break
-                driver.execute_script("arguments[0].scrollIntoView(true);", next_btn)
-                time.sleep(0.8)
-                next_btn.click()
-                pagina += 1
-                time.sleep(2)
+                next_btn = None
+                try:
+                    next_btn = driver.find_element(By.CSS_SELECTOR, 'button[data-testid="next-page"]')
+                except Exception:
+                    pass
+                if next_btn and next_btn.is_enabled():
+                    driver.execute_script("arguments[0].scrollIntoView(true);", next_btn)
+                    time.sleep(0.8)
+                    next_btn.click()
+                    pagina += 1
+                    time.sleep(2)
+                else:
+                    # try anchor fallback
+                    try:
+                        a = driver.find_element(By.CSS_SELECTOR, 'a[aria-label*="Prxima"], a[rel="next"], a[aria-label*="Prxima pgina"], a[title*="Prxima"]')
+                        href = a.get_attribute('href')
+                        if href:
+                            driver.get(href)
+                            pagina += 1
+                            time.sleep(2)
+                        else:
+                            break
+                    except Exception:
+                        break
             except Exception:
                 break
+
+        if total_emitidos == 0:
+            try:
+                with open('webmotors_page_snapshot.html', 'w', encoding='utf-8') as f:
+                    f.write(driver.page_source[:250000])
+            except Exception:
+                pass
 
         driver.quit()
 
